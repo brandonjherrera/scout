@@ -11,7 +11,7 @@ const ingestRouter = require('./src/routes/ingest');
 const feedsRouter = require('./src/routes/feeds');
 
 const { ingestRssFeeds } = require('./src/services/rssIngester');
-const { enrichBatch } = require('./src/services/enrichment');
+const { enrichBatch, loadTickerValidation } = require('./src/services/enrichment');
 const { generateBriefing } = require('./src/services/briefingGenerator');
 
 const app = express();
@@ -41,50 +41,66 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// ─── Scheduled Jobs ────────────────────────────────────────────────────────
+function startScheduledJobs() {
+  const tasks = [];
 
-// Ingest RSS feeds every hour
-cron.schedule('0 * * * *', async () => {
-  console.log('[cron] RSS ingest starting...');
-  try {
-    const result = await ingestRssFeeds();
-    console.log(`[cron] RSS ingest: ${result.totalInserted} new signals`);
-  } catch (err) {
-    console.error('[cron] RSS ingest error:', err.message);
-  }
-});
+  // Ingest RSS feeds every hour
+  tasks.push(cron.schedule('0 * * * *', async () => {
+    console.log('[cron] RSS ingest starting...');
+    try {
+      const result = await ingestRssFeeds();
+      console.log(`[cron] RSS ingest: ${result.totalInserted} new signals`);
+    } catch (err) {
+      console.error('[cron] RSS ingest error:', err.message);
+    }
+  }));
 
-// Enrich un-processed signals every 2 hours
-cron.schedule('0 */2 * * *', async () => {
-  console.log('[cron] Enrichment batch starting...');
-  try {
-    const result = await enrichBatch(100);
-    console.log(`[cron] Enriched: ${result.enriched}/${result.processed}`);
-  } catch (err) {
-    console.error('[cron] Enrichment error:', err.message);
-  }
-});
+  // Enrich un-processed signals every 2 hours
+  tasks.push(cron.schedule('0 */2 * * *', async () => {
+    console.log('[cron] Enrichment batch starting...');
+    try {
+      const result = await enrichBatch(100);
+      console.log(`[cron] Enriched: ${result.enriched}/${result.processed}`);
+    } catch (err) {
+      console.error('[cron] Enrichment error:', err.message);
+    }
+  }));
 
-// Generate daily briefing at 7:45 AM
-cron.schedule('45 7 * * *', async () => {
-  console.log('[cron] Generating daily briefing...');
-  try {
-    const briefing = await generateBriefing();
-    console.log(`[cron] Briefing generated: ${briefing.id}`);
-  } catch (err) {
-    console.error('[cron] Briefing generation error:', err.message);
-  }
-});
+  // Generate daily briefing at 7:45 AM
+  tasks.push(cron.schedule('45 7 * * *', async () => {
+    console.log('[cron] Generating daily briefing...');
+    try {
+      const briefing = await generateBriefing();
+      console.log(`[cron] Briefing generated: ${briefing.id}`);
+    } catch (err) {
+      console.error('[cron] Briefing generation error:', err.message);
+    }
+  }));
+
+  return tasks;
+}
 
 // ─── Start ─────────────────────────────────────────────────────────────────
 
 const PORT = process.env.PORT || 3001;
 
-if (require.main === module) {
-  app.listen(PORT, '127.0.0.1', () => {
-    console.log(`\nScout running on http://127.0.0.1:${PORT}`);
+async function startServer(port = PORT) {
+  await loadTickerValidation();
+  startScheduledJobs();
+
+  return app.listen(port, '127.0.0.1', () => {
+    console.log(`\nScout running on http://127.0.0.1:${port}`);
     console.log('Scheduled: RSS every hour | Enrichment every 2h | Briefing at 7:45 AM\n');
   });
 }
 
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('[scout] Failed to start:', err);
+    process.exit(1);
+  });
+}
+
 module.exports = app;
+module.exports.startScheduledJobs = startScheduledJobs;
+module.exports.startServer = startServer;
