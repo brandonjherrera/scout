@@ -12,7 +12,13 @@ function hasCorroboratingSource(sources, feedName, sourceUrl) {
 
 async function ingestRssFeeds() {
   const feedsResult = await pool.query(
-    `SELECT * FROM feed_sources WHERE enabled = true AND type = 'rss'`
+    `SELECT * FROM feed_sources
+     WHERE enabled = true
+       AND type = 'rss'
+       AND (
+         last_fetched_at IS NULL
+         OR last_fetched_at <= NOW() - (COALESCE(fetch_interval_minutes, 60) * INTERVAL '1 minute')
+       )`
   );
 
   let totalInserted = 0;

@@ -19,6 +19,19 @@ describe('ingestRssFeeds dedupe behavior', () => {
     jest.clearAllMocks();
   });
 
+  it('only selects feeds whose fetch interval is due', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await ingestRssFeeds();
+
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('COALESCE(fetch_interval_minutes, 60)')
+    );
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('last_fetched_at <= NOW()')
+    );
+  });
+
   it('skips exact URL duplicates before title similarity checks', async () => {
     mockParseURL.mockResolvedValue({
       items: [{ title: 'Same story, slightly different title', link: 'https://example.com/a' }],
