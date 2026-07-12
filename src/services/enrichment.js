@@ -8,8 +8,7 @@ const TICKERS_PATH = path.join(__dirname, '../data/tickers.json');
 
 let validTickers = null;
 
-// Load S&P 500 ticker list at startup for validation; skip if unreachable
-(async () => {
+async function loadTickerValidation() {
   try {
     const resp = await fetch(
       'https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv'
@@ -23,12 +22,13 @@ let validTickers = null;
         .filter(s => s && s !== 'SYMBOL')
     );
     validTickers = symbols;
+    fs.mkdirSync(path.dirname(TICKERS_PATH), { recursive: true });
     fs.writeFileSync(TICKERS_PATH, JSON.stringify([...symbols]));
     console.log(`[scout] Ticker list loaded: ${symbols.size} symbols`);
   } catch (err) {
     console.warn(`[scout] Ticker validation disabled: ${err.message}`);
   }
-})();
+}
 
 function buildPrompt(signal) {
   return `Analyze this content and return JSON only. No markdown, no backticks, just raw JSON.
@@ -190,4 +190,4 @@ async function enrichBatch(limit = 50) {
   return { processed: pending.rows.length, enriched, errors };
 }
 
-module.exports = { enrichSignal, enrichBatch };
+module.exports = { enrichSignal, enrichBatch, loadTickerValidation };
