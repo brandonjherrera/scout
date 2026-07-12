@@ -3,6 +3,13 @@ const pool = require('../config/database');
 
 const parser = new Parser({ timeout: 10000 });
 
+function hasCorroboratingSource(sources, feedName, sourceUrl) {
+  return sources.some(source => {
+    if (sourceUrl && source.url === sourceUrl) return true;
+    return !sourceUrl && source.name === feedName;
+  });
+}
+
 async function ingestRssFeeds() {
   const feedsResult = await pool.query(
     `SELECT * FROM feed_sources WHERE enabled = true AND type = 'rss'`
@@ -24,6 +31,15 @@ async function ingestRssFeeds() {
 
         if (!title && !sourceUrl) continue;
 
+        // Exact URL dedupe must happen before fuzzy title corroboration.
+        if (sourceUrl) {
+          const urlExists = await pool.query(
+            'SELECT id FROM signals WHERE source_url = $1',
+            [sourceUrl]
+          );
+          if (urlExists.rows.length) continue;
+        }
+
         // Title-based deduplication using pg_trgm similarity over last 6 hours
         if (title) {
           const similar = await pool.query(
@@ -42,6 +58,9 @@ async function ingestRssFeeds() {
             const sources = Array.isArray(existing.corroborating_sources)
               ? existing.corroborating_sources
               : [];
+            if (hasCorroboratingSource(sources, feed.name, sourceUrl)) {
+              continue;
+            }
             sources.push({ name: feed.name, url: sourceUrl });
 
             await pool.query(
@@ -54,15 +73,6 @@ async function ingestRssFeeds() {
             console.log(`[rss] Corroborating signal found for: ${title.slice(0, 60)}`);
             continue;
           }
-        }
-
-        // Exact URL dedup
-        if (sourceUrl) {
-          const urlExists = await pool.query(
-            'SELECT id FROM signals WHERE source_url = $1',
-            [sourceUrl]
-          );
-          if (urlExists.rows.length) continue;
         }
 
         await pool.query(
@@ -89,4 +99,4 @@ async function ingestRssFeeds() {
   return { totalInserted, errors };
 }
 
-module.exports = { ingestRssFeeds };
+module.exports = { ingestRssFeeds, hasCorroboratingSource };
