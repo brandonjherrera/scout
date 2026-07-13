@@ -73,7 +73,7 @@ async function generateBriefing(targetDate = null) {
     ? predictionsResult.rows.map(p =>
         `• ${p.persona_name || 'Unknown'}: "${p.claim.slice(0, 80)}..."`
       ).join('\n')
-    : '• No predictions due this week';
+    : '• No pending predictions';
 
   const dateFormatted = new Date(date).toLocaleDateString('en-US', {
     month: 'long', day: 'numeric', year: 'numeric',
@@ -107,7 +107,7 @@ Write a concise daily briefing in this EXACT format (use real emoji, keep it tig
 📈 TRENDING TICKERS
 [ticker list with mention counts]
 
-📋 PREDICTIONS DUE THIS WEEK
+📋 PENDING PREDICTIONS
 [list pending predictions]
 
 💡 INSIGHT
