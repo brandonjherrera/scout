@@ -3,7 +3,8 @@ const path = require('path');
 const pool = require('../config/database');
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const MODEL = 'google/gemini-2.5-flash';
+// HARD RULE: google/gemini-2.5-flash is excluded from all Scout automation — confirmed MCP tool-call failures
+const MODEL = 'openai/gpt-5.4-mini';
 const TICKERS_PATH = path.join(__dirname, '../data/tickers.json');
 
 let validTickers = null;
